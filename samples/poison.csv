@@ -1,0 +1,2 @@
+customerID,tenure,MonthlyCharges,TotalCharges,SeniorCitizen,Contract,InternetService,PaymentMethod,PaperlessBilling
+POISON-001,-5,70.0,100.0,0,Month-to-month,DSL,Mailed check,Yes

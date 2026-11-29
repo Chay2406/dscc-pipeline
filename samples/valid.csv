@@ -1,0 +1,6 @@
+customerID,tenure,MonthlyCharges,TotalCharges,SeniorCitizen,Contract,InternetService,PaymentMethod,PaperlessBilling
+7590-VHVEG,1,29.85,29.85,0,Month-to-month,DSL,Electronic check,Yes
+5575-GNVDE,34,56.95,1889.5,0,One year,DSL,Mailed check,No
+3668-QPYBK,2,53.85,108.15,0,Month-to-month,DSL,Mailed check,Yes
+9237-HQITU,2,70.7,151.65,0,Month-to-month,Fiber optic,Electronic check,Yes
+4190-MFLUW,10,29.75,301.9,0,Month-to-month,DSL,Credit card (automatic),No
