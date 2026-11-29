@@ -1,0 +1,76 @@
+@'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Churn pipeline – live dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; color: #1f2937; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    #status { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+    .chart { max-width: 900px; height: 260px; }
+    table { border-collapse: collapse; width: 100%; max-width: 900px; margin-top: 24px; font-size: 14px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
+    th { background: #f9fafb; }
+    td.num { text-align: right; }
+  </style>
+</head>
+<body>
+  <h1>Customer churn – last 20 files scored</h1>
+  <div id="status">Loading…</div>
+  <div class="chart"><canvas id="chart"></canvas></div>
+  <table>
+    <thead><tr><th>Time (UTC)</th><th>File</th><th>At risk</th><th>Rows</th>
+      <th>Avg churn prob.</th><th>Model</th><th>API ms</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+<script>
+  const API = "https://func-chay24.azurewebsites.net/api/recent";
+  let chart;
+  async function refresh() {
+    try {
+      const res = await fetch(API, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const items = await res.json();
+      const rows = document.getElementById("rows");
+      rows.innerHTML = "";
+      for (const it of items) {
+        const tr = document.createElement("tr");
+        const cells = [it.timestamp?.slice(0, 19).replace("T", " "), it.fileName, it.atRisk, it.rows,
+                       it.confidence, it.modelVersion, it.durationMs];
+        cells.forEach((v, i) => {
+          const td = document.createElement("td");
+          td.textContent = v ?? "";
+          if (i >= 2 && i !== 5) td.className = "num";
+          tr.appendChild(td);
+        });
+        rows.appendChild(tr);
+      }
+      const ordered = [...items].reverse();
+      const data = {
+        labels: ordered.map(i => i.fileName),
+        datasets: [
+          { label: "At-risk customers", data: ordered.map(i => i.atRisk), backgroundColor: "#dc2626" },
+          { label: "Other customers", data: ordered.map(i => i.rows - i.atRisk), backgroundColor: "#9ca3af" }
+        ]
+      };
+      if (!chart) {
+        chart = new Chart(document.getElementById("chart"), {
+          type: "bar", data,
+          options: { maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
+        });
+      } else { chart.data = data; chart.update(); }
+      document.getElementById("status").textContent =
+        `${items.length} files · refreshed ${new Date().toLocaleTimeString()} · auto-refresh every 30 s`;
+    } catch (e) {
+      document.getElementById("status").textContent = "Error: " + e.message;
+    }
+  }
+  refresh();
+  setInterval(refresh, 30000);
+</script>
+</body>
+</html>
+'@ | Set-Content -Encoding utf8 web\index.html
