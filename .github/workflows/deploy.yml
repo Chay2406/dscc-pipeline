@@ -1,0 +1,53 @@
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  EQ: chay24
+  RG: rg-projet-chay24
+  FUNC: func-chay24
+  ST: stchay24pipe
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Pick the commit to deploy
+        run: echo "SHA=${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Azure login (OIDC, managed identity, no secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update the API on Container Apps
+        run: |
+          IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/api:$SHA
+          az containerapp update -n api-$EQ -g $RG --image $IMAGE --set-env-vars GIT_SHA=$SHA
+          FQDN=$(az containerapp show -n api-$EQ -g $RG --query properties.configuration.ingress.fqdn -o tsv)
+          sleep 30
+          curl -fsS https://$FQDN/version
+
+      - name: Deploy the Function App (zip + remote build)
+        run: |
+          cd functions && zip -r ../functions.zip . && cd ..
+          az functionapp deployment source config-zip -g $RG -n $FUNC --src functions.zip --build-remote true
+
+      - name: Publish the dashboard to $web
+        run: |
+          az storage blob upload-batch --account-name $ST --auth-mode key -d '$web' -s web --overwrite

@@ -6,7 +6,7 @@ import joblib
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.0.1"
 MODEL_VERSION = os.getenv("MODEL_VERSION", "1.0.0")
 MODEL_PATH = os.getenv("MODEL_PATH", f"model/model-{MODEL_VERSION}.joblib")
 GIT_SHA = os.getenv("GIT_SHA", "local")
