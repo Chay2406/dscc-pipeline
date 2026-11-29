@@ -1,0 +1,8 @@
+.venv/
+data/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+local.settings.json
+.env
+functions.zip
