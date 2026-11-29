@@ -1,0 +1,29 @@
+properties:
+  template:
+    containers:
+      - name: api-chay24
+        image: ghcr.io/chay2406/dscc-pipeline/api:1.0.0
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+        env:
+          - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+            secretRef: appi-conn
+          - name: MODEL_VERSION
+            value: "1.0.0"
+        probes:
+          - type: Liveness
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          - type: Readiness
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+    scale:
+      minReplicas: 0
+      maxReplicas: 2
