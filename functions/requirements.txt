@@ -1,0 +1,6 @@
+azure-functions
+azure-storage-blob
+azure-identity
+azure-cosmos
+azure-monitor-opentelemetry
+requests
