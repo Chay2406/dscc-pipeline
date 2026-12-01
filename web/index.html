@@ -1,74 +1,124 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Churn pipeline – live dashboard</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 24px; color: #1f2937; }
-    h1 { font-size: 20px; margin: 0 0 4px; }
-    #status { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
-    .chart { max-width: 900px; height: 260px; }
-    table { border-collapse: collapse; width: 100%; max-width: 900px; margin-top: 24px; font-size: 14px; }
-    th, td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
-    th { background: #f9fafb; }
-    td.num { text-align: right; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Churn pipeline – live dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --risk:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0f172a; color:#fff; padding:18px 28px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header p { margin:2px 0 0; font-size:13px; color:#cbd5e1; }
+  .live { font-size:13px; color:#cbd5e1; display:flex; align-items:center; gap:8px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#22c55e; animation:pulse 2s infinite; }
+  .dot.err { background:#ef4444; animation:none; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)} 70%{box-shadow:0 0 0 10px rgba(34,197,94,0)} 100%{box-shadow:0 0 0 0 rgba(34,197,94,0)} }
+  main { max-width:1100px; margin:24px auto; padding:0 20px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .kpi .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .kpi .value { font-size:28px; font-weight:600; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .kpi .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  .kpi.risk .value { color:var(--risk); }
+  h2 { font-size:15px; margin:0 0 12px; }
+  .chart-card, .table-card { margin-top:16px; }
+  .chart { height:280px; }
+  .table-card { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:8px; border-bottom:1px solid var(--line); }
+  td { padding:10px 8px; border-bottom:1px solid var(--line); }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .high { background:#fee2e2; color:#991b1b; } .mid { background:#fef3c7; color:#92400e; } .low { background:#dcfce7; color:#166534; }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin:24px 0; }
+</style>
 </head>
 <body>
-  <h1>Customer churn – last 20 files scored</h1>
-  <div id="status">Loading…</div>
-  <div class="chart"><canvas id="chart"></canvas></div>
-  <table>
-    <thead><tr><th>Time (UTC)</th><th>File</th><th>At risk</th><th>Rows</th>
-      <th>Avg churn prob.</th><th>Model</th><th>API ms</th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
+<header>
+  <div>
+    <h1>Customer churn – live pipeline</h1>
+    <p>Blob upload → Event Grid → queue → ML API → Cosmos DB</p>
+  </div>
+  <div class="live"><span class="dot" id="dot"></span><span id="status">Loading…</span></div>
+</header>
+<main>
+  <section class="kpis">
+    <div class="card kpi"><div class="label">Files scored</div><div class="value" id="k-files">–</div><div class="sub">last 20 shown</div></div>
+    <div class="card kpi"><div class="label">Customers scored</div><div class="value" id="k-rows">–</div><div class="sub">in these files</div></div>
+    <div class="card kpi risk"><div class="label">At risk of churn</div><div class="value" id="k-risk">–</div><div class="sub" id="k-risk-sub">–</div></div>
+    <div class="card kpi"><div class="label">Median API time</div><div class="value" id="k-ms">–</div><div class="sub">first call after idle is slower</div></div>
+  </section>
+  <section class="card chart-card"><h2>At-risk customers per file</h2><div class="chart"><canvas id="chart"></canvas></div></section>
+  <section class="card table-card"><h2>Latest results</h2>
+    <table><thead><tr><th>Time (UTC)</th><th>File</th><th class="num">At risk</th><th class="num">Rows</th><th>Avg churn prob.</th><th>Model</th><th class="num">API ms</th></tr></thead><tbody id="rows"></tbody></table>
+  </section>
+</main>
+<footer>Auto-refresh every 30 s · model served from Azure Container Apps</footer>
 <script>
-  const API = "https://func-chay24.azurewebsites.net/api/recent";
-  let chart;
-  async function refresh() {
-    try {
-      const res = await fetch(API, { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const items = await res.json();
-      const rows = document.getElementById("rows");
-      rows.innerHTML = "";
-      for (const it of items) {
-        const tr = document.createElement("tr");
-        const cells = [it.timestamp?.slice(0, 19).replace("T", " "), it.fileName, it.atRisk, it.rows,
-                       it.confidence, it.modelVersion, it.durationMs];
-        cells.forEach((v, i) => {
-          const td = document.createElement("td");
-          td.textContent = v ?? "";
-          if (i >= 2 && i !== 5) td.className = "num";
-          tr.appendChild(td);
-        });
-        rows.appendChild(tr);
-      }
-      const ordered = [...items].reverse();
-      const data = {
-        labels: ordered.map(i => i.fileName),
-        datasets: [
-          { label: "At-risk customers", data: ordered.map(i => i.atRisk), backgroundColor: "#dc2626" },
-          { label: "Other customers", data: ordered.map(i => i.rows - i.atRisk), backgroundColor: "#9ca3af" }
-        ]
-      };
-      if (!chart) {
-        chart = new Chart(document.getElementById("chart"), {
-          type: "bar", data,
-          options: { maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } } }
-        });
-      } else { chart.data = data; chart.update(); }
-      document.getElementById("status").textContent =
-        `${items.length} files · refreshed ${new Date().toLocaleTimeString()} · auto-refresh every 30 s`;
-    } catch (e) {
-      document.getElementById("status").textContent = "Error: " + e.message;
+const API = "https://func-chay24.azurewebsites.net/api/recent";
+let chart;
+const fmt = n => n.toLocaleString("en-GB");
+function badge(p) {
+  const s = document.createElement("span");
+  s.className = "badge " + (p >= 0.6 ? "high" : p >= 0.4 ? "mid" : "low");
+  s.textContent = (p * 100).toFixed(0) + "%";
+  return s;
+}
+function cell(tr, value, cls) {
+  const td = document.createElement("td");
+  if (value instanceof Node) td.appendChild(value); else td.textContent = value ?? "";
+  if (cls) td.className = cls;
+  tr.appendChild(td);
+}
+async function refresh() {
+  try {
+    const res = await fetch(API, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const items = await res.json();
+    const rows = items.reduce((s, i) => s + (i.rows || 0), 0);
+    const risk = items.reduce((s, i) => s + (i.atRisk || 0), 0);
+    const ms = items.map(i => i.durationMs).filter(x => x != null).sort((a, b) => a - b);
+    const median = ms.length ? ms[Math.floor(ms.length / 2)] : null;
+    document.getElementById("k-files").textContent = fmt(items.length);
+    document.getElementById("k-rows").textContent = fmt(rows);
+    document.getElementById("k-risk").textContent = rows ? Math.round(100 * risk / rows) + "%" : "–";
+    document.getElementById("k-risk-sub").textContent = fmt(risk) + " of " + fmt(rows) + " customers";
+    document.getElementById("k-ms").textContent = median == null ? "–" : fmt(Math.round(median)) + " ms";
+    const tbody = document.getElementById("rows");
+    tbody.innerHTML = "";
+    for (const it of items) {
+      const tr = document.createElement("tr");
+      cell(tr, (it.timestamp || "").slice(0, 19).replace("T", " "));
+      cell(tr, it.fileName);
+      cell(tr, it.atRisk, "num");
+      cell(tr, it.rows, "num");
+      cell(tr, it.confidence == null ? "" : badge(it.confidence));
+      cell(tr, it.modelVersion);
+      cell(tr, it.durationMs == null ? "" : fmt(Math.round(it.durationMs)), "num");
+      tbody.appendChild(tr);
     }
+    const ordered = [...items].reverse();
+    const data = { labels: ordered.map(i => i.fileName), datasets: [
+      { label: "At risk", data: ordered.map(i => i.atRisk), backgroundColor: "#dc2626", borderRadius: 4 },
+      { label: "Not at risk", data: ordered.map(i => i.rows - i.atRisk), backgroundColor: "#cbd5e1", borderRadius: 4 } ] };
+    if (!chart) {
+      chart = new Chart(document.getElementById("chart"), { type: "bar", data, options: {
+        maintainAspectRatio: false, plugins: { legend: { position: "bottom" } },
+        scales: { x: { stacked: true, grid: { display: false } },
+                  y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: "Customers" } } } } });
+    } else { chart.data = data; chart.update(); }
+    document.getElementById("dot").className = "dot";
+    document.getElementById("status").textContent = "Live · updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    document.getElementById("dot").className = "dot err";
+    document.getElementById("status").textContent = "Error: " + e.message;
   }
-  refresh();
-  setInterval(refresh, 30000);
+}
+refresh();
+setInterval(refresh, 30000);
 </script>
 </body>
 </html>
